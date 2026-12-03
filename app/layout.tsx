@@ -113,6 +113,10 @@ export default function RootLayout({
             }),
           }}
         />
+        <meta
+          name="google-site-verification"
+          content="-Wbx_OEy17NJU0dkV8SRLQdpT9jxB3DnjJNycmurlIU"
+        />
       </head>
       <body
         className={`${openSans.variable} ${robotoMono.variable}  antialiased min-h-screen flex flex-col`}
