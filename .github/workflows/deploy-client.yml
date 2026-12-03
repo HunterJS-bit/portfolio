@@ -22,6 +22,7 @@ jobs:
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
       PORT: '4004'
       NEXT_PUBLIC_SITE_URL: 'https://markobuilds.dev'
+      NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -93,7 +94,7 @@ jobs:
               -H "Content-Type: application/json" \
               -d "{
                 \"applicationId\": \"$DOKPLOY_APP_ID\",
-                \"env\": \"\nNODE_ENV=production\nNEXT_PUBLIC_SITE_URL=${{ env.NEXT_PUBLIC_SITE_URL }}\"
+                \"env\": \"\nNODE_ENV=production\nNEXT_PUBLIC_SITE_URL=${{ env.NEXT_PUBLIC_SITE_URL }}\nNEXT_PUBLIC_GTM_ID=${{ env.NEXT_PUBLIC_GTM_ID }}\"
               }"
           else
             echo "Error: DOKPLOY_URL, DOKPLOY_API_KEY, or DOKPLOY_APP_ID not configured"
