@@ -4,6 +4,10 @@ WORKDIR /app
 
 # Step 2: Install dependencies and build the project
 FROM base AS build
+ARG NEXT_PUBLIC_GTM_ID
+ARG NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_GTM_ID=${NEXT_PUBLIC_GTM_ID}
+ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
 COPY package*.json ./
 RUN npm ci
 COPY . .

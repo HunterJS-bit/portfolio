@@ -79,6 +79,8 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             PORT=${{ env.PORT }}
+            NEXT_PUBLIC_GTM_ID=${{ env.NEXT_PUBLIC_GTM_ID }}
+            NEXT_PUBLIC_SITE_URL=${{ env.NEXT_PUBLIC_SITE_URL }}
 
       - name: Update Environment Variables in Dokploy
         env:
