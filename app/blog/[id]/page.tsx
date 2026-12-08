@@ -1,4 +1,4 @@
-import { getPostById, getAllPosts } from '@/lib/blog';
+import { getPostById, getAllPosts, readTimeToIso } from '@/lib/blog';
 import { notFound } from 'next/navigation';
 import { MDXRemote } from 'next-mdx-remote/rsc';
 import Link from 'next/link';
@@ -6,39 +6,48 @@ import { ArrowLeft, Calendar, Clock, ChevronLeft, ChevronRight } from 'lucide-re
 import { Metadata } from 'next';
 import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
+import { absoluteUrl, personId, site } from '@/lib/site';
 
 type Props = {
   params: Promise<{ id: string }>;
 };
 
+function truncate(text: string, max = 160) {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max).replace(/\s+\S*$/, '')}…`;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const post = await getPostById(id);
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://johndoe.com';
 
   if (!post) {
-    return { title: 'Post Not Found' };
+    return { title: 'Post Not Found', robots: { index: false, follow: false } };
   }
+
+  const url = `/blog/${id}`;
+  const description = truncate(post.excerpt);
 
   return {
     title: post.title,
-    description: post.excerpt,
-    alternates: { canonical: `/blog/${id}` },
+    description,
+    keywords: post.tags,
+    alternates: { canonical: url },
     openGraph: {
       title: post.title,
-      description: post.excerpt,
+      description,
       type: 'article',
       publishedTime: post.date,
       modifiedTime: post.date,
-      authors: ['Marko'],
+      authors: [site.name],
       tags: post.tags,
-      url: `${siteUrl}/blog/${id}`,
-      siteName: 'Marko Portfolio',
+      url: absoluteUrl(url),
+      siteName: `${site.shortName} — Portfolio`,
       images: [
         {
-          url: '/og-image.png',
-          width: 1200,
-          height: 630,
+          url: site.ogImage,
+          width: site.ogImageWidth,
+          height: site.ogImageHeight,
           alt: post.title,
         },
       ],
@@ -46,22 +55,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     twitter: {
       card: 'summary_large_image',
       title: post.title,
-      description: post.excerpt,
+      description,
       creator: '@markom',
-      images: ['/og-image.png'],
-    },
-    keywords: post.tags.join(', '),
-    other: {
-      'article:reading_time': post.readTime,
+      images: [site.ogImage],
     },
   };
 }
 
 export async function generateStaticParams() {
   const posts = await getAllPosts();
-  return posts.map((post) => ({
-    id: post.id,
-  }));
+  return posts.map((post) => ({ id: post.id }));
 }
 
 export default async function SingleBlogPage({ params }: Props) {
@@ -72,9 +75,7 @@ export default async function SingleBlogPage({ params }: Props) {
     notFound();
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://johndoe.com';
-
-  // Get all posts for navigation
+  const url = absoluteUrl(`/blog/${id}`);
   const allPosts = await getAllPosts();
   const currentIndex = allPosts.findIndex((p) => p.id === id);
   const prevPost = currentIndex > 0 ? allPosts[currentIndex - 1] : null;
@@ -82,69 +83,107 @@ export default async function SingleBlogPage({ params }: Props) {
 
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'BlogPosting',
-    headline: post.title,
-    description: post.excerpt,
-    datePublished: post.date,
-    dateModified: post.date,
-    author: {
-      '@type': 'Person',
-      name: 'Marko',
-      url: siteUrl,
-      jobTitle: 'Software Engineer',
-    },
-    publisher: {
-      '@type': 'Organization',
-      name: 'Marko Portfolio',
-      url: siteUrl,
-    },
-    url: `${siteUrl}/blog/${id}`,
-    keywords: post.tags.join(', '),
-    inLanguage: 'en-US',
-    isPartOf: {
-      '@type': 'Blog',
-      name: 'Marko Blog',
-      url: `${siteUrl}/blog`,
-    },
-    timeRequired: post.readTime,
+    '@graph': [
+      {
+        '@type': 'BlogPosting',
+        '@id': `${url}#article`,
+        headline: truncate(post.title, 110),
+        description: post.excerpt,
+        image: [
+          {
+            '@type': 'ImageObject',
+            url: absoluteUrl(site.ogImage),
+            width: site.ogImageWidth,
+            height: site.ogImageHeight,
+          },
+        ],
+        datePublished: post.date,
+        dateModified: post.date,
+        author: { '@id': personId },
+        publisher: {
+          '@type': 'Organization',
+          name: `${site.shortName} — Portfolio`,
+          url: site.url,
+          logo: {
+            '@type': 'ImageObject',
+            url: absoluteUrl(site.ogImage),
+            width: site.ogImageWidth,
+            height: site.ogImageHeight,
+          },
+        },
+        mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+        url,
+        keywords: post.tags.join(', '),
+        articleSection: post.tags[0],
+        inLanguage: 'en-US',
+        isPartOf: { '@type': 'Blog', '@id': absoluteUrl('/blog#blog') },
+        timeRequired: readTimeToIso(post.readTime),
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${url}#breadcrumbs`,
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Home',
+            item: site.url,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: 'Blog',
+            item: absoluteUrl('/blog'),
+          },
+          {
+            '@type': 'ListItem',
+            position: 3,
+            name: post.title,
+            item: url,
+          },
+        ],
+      },
+    ],
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-20">
+    <div className="mx-auto max-w-3xl px-6 py-20">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <Link
         href="/blog"
-        className="inline-flex items-center text-muted-foreground hover:text-foreground transition-colors mb-12 text-sm"
+        className="mb-12 inline-flex items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
-        <ArrowLeft className="w-4 h-4 mr-2" />
+        <ArrowLeft className="mr-2 h-4 w-4" />
         Back to blog
       </Link>
 
       <article className="prose prose-neutral dark:prose-invert max-w-none">
         <header className="not-prose mb-12">
-          <div className="flex items-center gap-4 text-sm text-muted-foreground mb-4">
+          <div className="mb-4 flex items-center gap-4 text-sm text-muted-foreground">
             <div className="flex items-center gap-1">
-              <Calendar className="w-4 h-4" />
-              {new Date(post.date).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-              })}
+              <Calendar className="h-4 w-4" />
+              <time dateTime={post.date}>
+                {new Date(post.date).toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric',
+                })}
+              </time>
             </div>
             <div className="flex items-center gap-1">
-              <Clock className="w-4 h-4" />
+              <Clock className="h-4 w-4" />
               {post.readTime}
             </div>
           </div>
-          <h1 className="text-4xl md:text-5xl font-medium mb-6 leading-tight">{post.title}</h1>
-          <div className="flex items-center gap-2">
+          <h1 className="mb-6 text-4xl font-medium leading-tight md:text-5xl">{post.title}</h1>
+          <div className="flex flex-wrap items-center gap-2">
             {post.tags.map((tag) => (
               <span
                 key={tag}
-                className="text-xs px-2 py-1 bg-muted rounded-md text-muted-foreground"
+                className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
               >
                 {tag}
               </span>
@@ -163,20 +202,19 @@ export default async function SingleBlogPage({ params }: Props) {
         />
       </article>
 
-      {/* Prev/Next Navigation */}
       {(prevPost || nextPost) && (
-        <nav className="mt-16 pt-8 border-t border-border" aria-label="Blog navigation">
+        <nav className="mt-16 border-t border-border pt-8" aria-label="Blog navigation">
           <div className="grid grid-cols-2 gap-4">
             {prevPost && (
               <Link
                 href={`/blog/${prevPost.id}`}
-                className="flex flex-col items-start text-left group"
+                className="group flex flex-col items-start text-left"
               >
-                <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                  <ChevronLeft className="w-4 h-4" />
+                <div className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
+                  <ChevronLeft className="h-4 w-4" />
                   Previous
                 </div>
-                <h3 className="font-medium group-hover:text-primary transition-colors">
+                <h3 className="font-medium transition-colors group-hover:text-primary">
                   {prevPost.title}
                 </h3>
               </Link>
@@ -184,13 +222,13 @@ export default async function SingleBlogPage({ params }: Props) {
             {nextPost && (
               <Link
                 href={`/blog/${nextPost.id}`}
-                className="flex flex-col items-end text-right group"
+                className="group flex flex-col items-end text-right"
               >
-                <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
+                <div className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
                   Next
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="h-4 w-4" />
                 </div>
-                <h3 className="font-medium group-hover:text-primary transition-colors">
+                <h3 className="font-medium transition-colors group-hover:text-primary">
                   {nextPost.title}
                 </h3>
               </Link>
@@ -199,10 +237,10 @@ export default async function SingleBlogPage({ params }: Props) {
         </nav>
       )}
 
-      <footer className="mt-20 pt-8 border-t border-border">
-        <div className="flex justify-between items-center">
+      <footer className="mt-20 border-t border-border pt-8">
+        <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">Thanks for reading!</p>
-          <Link href="/blog" className="text-sm font-medium hover:underline underline-offset-4">
+          <Link href="/blog" className="text-sm font-medium underline-offset-4 hover:underline">
             Read more posts
           </Link>
         </div>
