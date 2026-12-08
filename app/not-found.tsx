@@ -1,29 +1,34 @@
-import Link from "next/link";
-import { AnimatedSection } from "@/app/components/AnimatedSection";
-import { ArrowLeft } from "lucide-react";
+import Link from 'next/link';
+import type { Metadata } from 'next';
+import { AnimatedSection } from '@/app/components/AnimatedSection';
+import { ArrowLeft } from 'lucide-react';
+
+export const metadata: Metadata = {
+  title: 'Page not found',
+  description: "The page you are looking for doesn't exist or has been moved.",
+  robots: { index: false, follow: false },
+};
 
 export default function NotFound() {
-    return (
-        <main className="min-h-[80vh] flex items-center justify-center py-20">
-            <div className="max-w-4xl mx-auto px-6 text-center">
-                <AnimatedSection>
-                    <h1 className="text-7xl md:text-5xl font-medium mb-6">
-                        404
-                    </h1>
-                    <div className="">
-                        <p className="text-xl text-muted-foreground max-w-md mx-auto mb-12 leading-relaxed">
-                            The page you are looking for doesn&apos;t exist or has been moved to another URL.
-                        </p>
-                        <Link
-                            href="/"
-                            className="inline-flex items-center gap-2 px-8 py-4 bg-foreground text-background font-medium rounded-full hover:opacity-90 transition-opacity"
-                        >
-                            <ArrowLeft size={18} />
-                            Back to home
-                        </Link>
-                    </div>
-                </AnimatedSection>
-            </div>
-        </main>
-    );
+  return (
+    <main className="min-h-[80vh] flex items-center justify-center py-20">
+      <div className="max-w-4xl mx-auto px-6 text-center">
+        <AnimatedSection>
+          <h1 className="text-7xl md:text-5xl font-medium mb-6">404</h1>
+          <div className="">
+            <p className="text-xl text-muted-foreground max-w-md mx-auto mb-12 leading-relaxed">
+              The page you are looking for doesn&apos;t exist or has been moved to another URL.
+            </p>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 px-8 py-4 bg-foreground text-background font-medium rounded-full hover:opacity-90 transition-opacity"
+            >
+              <ArrowLeft size={18} />
+              Back to home
+            </Link>
+          </div>
+        </AnimatedSection>
+      </div>
+    </main>
+  );
 }
