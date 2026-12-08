@@ -1,10 +1,9 @@
-"use client";
+'use client';
 
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { ThemeToggle } from './ThemeToggle';
 
 const navLinks = [
@@ -14,20 +13,20 @@ const navLinks = [
   { href: '/contact', label: 'contact' },
 ];
 
-
 export const Navigation = () => {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
 
-  // Prevent scrolling when menu is open
+  // Close the mobile menu after navigating.
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
-    }
+    setIsOpen(false);
+  }, [pathname]);
+
+  // Prevent scrolling when the menu is open.
+  useEffect(() => {
+    document.body.style.overflow = isOpen ? 'hidden' : '';
     return () => {
-      document.body.style.overflow = 'unset';
+      document.body.style.overflow = '';
     };
   }, [isOpen]);
 
@@ -37,35 +36,32 @@ export const Navigation = () => {
   };
 
   return (
-    <nav className={`fixed top-0 w-full bg-background/80 backdrop-blur-md z-50 border-b border-border/40 ${isOpen ? 'menu-open' : ''}`}>
-      <div className="max-w-4xl mx-auto px-6 py-4">
+    <nav className="fixed top-0 z-50 w-full border-b border-border/40 bg-background/80 backdrop-blur-md">
+      <div className="mx-auto max-w-4xl px-6 py-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-lg font-medium tracking-tight">
-            <Link href="/" className="hover:text-muted-foreground transition-colors" onClick={() => setIsOpen(false)}>
+          <span className="text-lg font-medium tracking-tight">
+            <Link href="/" className="transition-colors hover:text-muted-foreground">
               markobuilds
             </Link>
-          </h1>
+          </span>
 
           <div className="flex items-center gap-4">
-            {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center gap-8 mr-4">
+            {/* Desktop navigation */}
+            <div className="mr-4 hidden items-center gap-8 md:flex">
               {navLinks.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`text-sm transition-colors relative ${isActive(link.href)
-                    ? 'text-foreground font-medium'
-                    : 'text-muted-foreground hover:text-foreground'
-                    }`}
+                  aria-current={isActive(link.href) ? 'page' : undefined}
+                  className={`relative text-sm transition-colors ${
+                    isActive(link.href)
+                      ? 'font-medium text-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
                 >
                   {link.label}
                   {isActive(link.href) && (
-                    <motion.div
-                      layoutId="activeIndicator"
-                      className="absolute -bottom-1 left-0 right-0 h-px bg-foreground"
-                      initial={false}
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    />
+                    <span className="absolute -bottom-1 left-0 right-0 h-px bg-foreground" />
                   )}
                 </Link>
               ))}
@@ -73,11 +69,13 @@ export const Navigation = () => {
 
             <ThemeToggle />
 
-            {/* Mobile Menu Toggle */}
+            {/* Mobile menu toggle */}
             <button
-              className="md:hidden p-2 text-muted-foreground hover:text-foreground transition-colors"
-              onClick={() => setIsOpen(!isOpen)}
-              aria-label="Toggle menu"
+              className="p-2 text-muted-foreground transition-colors hover:text-foreground md:hidden"
+              onClick={() => setIsOpen((open) => !open)}
+              aria-label={isOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={isOpen}
+              aria-controls="mobile-menu"
             >
               {isOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -85,49 +83,34 @@ export const Navigation = () => {
         </div>
       </div>
 
-      {/* Mobile Navigation Overlay */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-            className="fixed inset-0 top-[65px] z-40 md:hidden"
-          >
-            {/* Blurred Background Overlay */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 bg-background/95 backdrop-blur-xl h-screen"
-              onClick={() => setIsOpen(false)}
-            />
+      {/* Mobile navigation overlay */}
+      {isOpen && (
+        <div id="mobile-menu" className="animate-fade-in fixed inset-0 top-[65px] z-40 md:hidden">
+          <div
+            className="absolute inset-0 h-screen bg-background/95 backdrop-blur-xl"
+            onClick={() => setIsOpen(false)}
+            aria-hidden="true"
+          />
 
-            <nav className="relative flex flex-col items-center justify-center h-full gap-8 pb-32 h-screen">
-              {navLinks.map((link, index) => (
-                <motion.div
-                  key={link.href}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                >
-                  <Link
-                    href={link.href}
-                    className={`text-3xl font-medium transition-colors ${isActive(link.href)
-                      ? 'text-foreground'
-                      : 'hover:text-muted-foreground'
-                      }`}
-                    onClick={() => setIsOpen(false)}
-                  >
-                    {link.label}
-                  </Link>
-                </motion.div>
-              ))}
-            </nav>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <nav className="relative flex h-screen flex-col items-center justify-center gap-8 pb-32">
+            {navLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={isActive(link.href) ? 'page' : undefined}
+                className={`text-3xl font-medium transition-colors ${
+                  isActive(link.href)
+                    ? 'text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+                onClick={() => setIsOpen(false)}
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      )}
     </nav>
   );
 };
