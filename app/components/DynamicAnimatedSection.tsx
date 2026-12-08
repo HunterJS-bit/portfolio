@@ -1,10 +1,3 @@
-import dynamic from "next/dynamic";
-
-// Dynamically import AnimatedSection with a fallback
-export const DynamicAnimatedSection = dynamic(
-    () => import("./AnimatedSection").then((mod) => ({ default: mod.AnimatedSection })),
-    {
-        loading: () => <div className="opacity-0" />,
-        ssr: true, // Keep SSR enabled for SEO
-    }
-);
+// Kept for backwards compatibility with existing imports. The component is no
+// longer code-split or client-only, so a direct re-export is enough.
+export { AnimatedSection as DynamicAnimatedSection } from './AnimatedSection';
