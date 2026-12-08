@@ -1,140 +1,117 @@
-"use client";
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
+import { AnimatedSection } from '@/app/components/AnimatedSection';
+import { ContactForm } from '@/app/components/ContactForm';
+import { ContactLinks } from '@/app/components/ContactLinks';
+import { WORK_OFFERS } from '@/lib/contact-options';
+import { absoluteUrl, personId, site } from '@/lib/site';
 
-import { useActionState } from "react";
-import Link from "next/link";
-import { ArrowLeft, CheckCircle2, AlertCircle } from "lucide-react";
-import { submitContactForm, ContactState } from "./actions";
-import { DynamicAnimatedSection as AnimatedSection } from "../components/DynamicAnimatedSection";
+const title = 'Contact';
+const description =
+  'Get in touch about advisory work, contract or consulting engagements, senior engineering roles, or open-source collaborations. Replies within two business days.';
 
-const initialState: ContactState = {};
+export const metadata: Metadata = {
+  title,
+  description,
+  alternates: { canonical: '/contact' },
+  openGraph: {
+    title: `${title} | ${site.shortName}`,
+    description,
+    url: absoluteUrl('/contact'),
+    type: 'website',
+    images: [
+      {
+        url: site.ogImage,
+        width: site.ogImageWidth,
+        height: site.ogImageHeight,
+        alt: `Contact ${site.name}`,
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `${title} | ${site.shortName}`,
+    description,
+    images: [site.ogImage],
+  },
+};
 
-const ContactPage = () => {
-    const [state, formAction, isPending] = useActionState(submitContactForm, initialState);
+const contactJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ContactPage',
+  name: `Contact ${site.name}`,
+  description,
+  url: absoluteUrl('/contact'),
+  mainEntity: { '@id': personId },
+  inLanguage: 'en-US',
+};
 
-    return (
-        <main className="py-20">
-            <div className="max-w-4xl mx-auto px-6">
-                <AnimatedSection>
-                    <Link href="/" className="inline-flex items-center text-muted-foreground hover:text-foreground transition-colors mb-12 text-sm">
-                        <ArrowLeft className="w-4 h-4 mr-2" />
-                        Back to home
-                    </Link>
+export default function ContactPage() {
+  return (
+    <main className="py-20">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(contactJsonLd) }}
+      />
+      <div className="mx-auto max-w-4xl px-6">
+        <AnimatedSection>
+          <Link
+            href="/"
+            className="mb-12 inline-flex items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to home
+          </Link>
 
-                    <div className="max-w-2xl">
-                        <h1 className="text-4xl md:text-5xl font-medium mb-4">Let&apos;s talk</h1>
-                        <p className="text-xl text-muted-foreground mb-12 leading-relaxed">
-                            Have a project in mind? I&apos;m always open to discussing new opportunities and interesting ideas.
-                        </p>
+          <div className="max-w-3xl">
+            <h1 className="mb-4 text-4xl font-medium md:text-5xl">Let&apos;s talk</h1>
+            <p className="text-xl leading-relaxed text-muted-foreground">
+              Have a project, a role, or an idea worth exploring? Tell me what you&apos;re working
+              on and where you need help.
+            </p>
+          </div>
+        </AnimatedSection>
 
-                        {state.success ? (
-                            <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-8 flex items-start gap-4">
-                                <CheckCircle2 className="w-6 h-6 text-green-500 shrink-0 mt-1" />
-                                <div>
-                                    <h3 className="text-lg font-medium text-green-500 mb-2">Message sent!</h3>
-                                    <p className="text-green-500/80 leading-relaxed">
-                                        {state.message}
-                                    </p>
-                                    <button
-                                        onClick={() => window.location.reload()}
-                                        className="mt-6 text-sm font-medium hover:underline"
-                                    >
-                                        Send another message
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <form action={formAction} className="space-y-8">
-                                <div className="grid md:grid-cols-2 gap-8">
-                                    <div className="space-y-2">
-                                        <label htmlFor="firstName" className="text-sm font-medium">
-                                            First Name
-                                        </label>
-                                        <input
-                                            id="firstName"
-                                            name="firstName"
-                                            type="text"
-                                            placeholder="Name"
-                                            className={`w-full bg-muted/50 border ${state.errors?.firstName ? 'border-red-500' : 'border-border'} rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-foreground/10 transition-all`}
-                                        />
-                                        {state.errors?.firstName && (
-                                            <p className="text-xs text-red-500 flex items-center gap-1">
-                                                <AlertCircle className="w-3 h-3" /> {state.errors.firstName[0]}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label htmlFor="lastName" className="text-sm font-medium">
-                                            Last Name
-                                        </label>
-                                        <input
-                                            id="lastName"
-                                            name="lastName"
-                                            type="text"
-                                            placeholder="Last Name"
-                                            className={`w-full bg-muted/50 border ${state.errors?.lastName ? 'border-red-500' : 'border-border'} rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-foreground/10 transition-all`}
-                                        />
-                                        {state.errors?.lastName && (
-                                            <p className="text-xs text-red-500 flex items-center gap-1">
-                                                <AlertCircle className="w-3 h-3" /> {state.errors.lastName[0]}
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="space-y-2">
-                                    <label htmlFor="email" className="text-sm font-medium">
-                                        Email Address
-                                    </label>
-                                    <input
-                                        id="email"
-                                        name="email"
-                                        type="email"
-                                        placeholder="Email"
-                                        className={`w-full bg-muted/50 border ${state.errors?.email ? 'border-red-500' : 'border-border'} rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-foreground/10 transition-all`}
-                                    />
-                                    {state.errors?.email && (
-                                        <p className="text-xs text-red-500 flex items-center gap-1">
-                                            <AlertCircle className="w-3 h-3" /> {state.errors.email[0]}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="space-y-2">
-                                    <label htmlFor="message" className="text-sm font-medium">
-                                        Message
-                                    </label>
-                                    <textarea
-                                        id="message"
-                                        name="message"
-                                        rows={6}
-                                        placeholder="Tell me about your project..."
-                                        className={`w-full bg-muted/50 border ${state.errors?.message ? 'border-red-500' : 'border-border'} rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-foreground/10 transition-all resize-none`}
-                                    />
-                                    {state.errors?.message && (
-                                        <p className="text-xs text-red-500 flex items-center gap-1">
-                                            <AlertCircle className="w-3 h-3" /> {state.errors.message[0]}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={isPending}
-                                    className="w-full md:w-auto px-8 py-4 bg-foreground text-background font-medium rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    {isPending ? "Sending..." : "Send Message"}
-                                </button>
-
-                                {state.message && !state.success && (
-                                    <p className="text-sm text-red-500 text-center">{state.message}</p>
-                                )}
-                            </form>
-                        )}
-                    </div>
-                </AnimatedSection>
+        <AnimatedSection delay={0.1}>
+          <section className="mt-16" aria-labelledby="open-to">
+            <h2
+              id="open-to"
+              className="mb-6 text-sm font-medium uppercase tracking-widest text-foreground/50"
+            >
+              What I&apos;m open to
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {WORK_OFFERS.map((offer) => (
+                <div key={offer.title} className="rounded-2xl border border-border/60 bg-card p-5">
+                  <h3 className="mb-2 font-medium">{offer.title}</h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {offer.description}
+                  </p>
+                </div>
+              ))}
             </div>
-        </main>
-    );
-}
+          </section>
+        </AnimatedSection>
 
-export default ContactPage;
+        <AnimatedSection delay={0.2}>
+          <div className="mt-16 grid gap-12 border-t border-border/40 pt-16 md:grid-cols-2">
+            <div>
+              <h2 className="mb-4 text-2xl font-medium">Prefer a direct line?</h2>
+              <p className="mb-8 text-sm leading-relaxed text-muted-foreground">
+                Email is best for detailed context. GitHub and LinkedIn work too. Based in{' '}
+                {site.location.label}. I usually reply within two business days.
+              </p>
+              <ContactLinks />
+            </div>
+
+            <div>
+              <h2 className="mb-4 text-2xl font-medium">Send a message</h2>
+              <ContactForm />
+            </div>
+          </div>
+        </AnimatedSection>
+      </div>
+    </main>
+  );
+}
