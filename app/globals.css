@@ -101,6 +101,47 @@
   }
 }
 
+/* CSS-only reveal animations (see AnimatedSection). Running these on the
+   server-rendered markup avoids invisible content waiting for hydration. */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.7s cubic-bezier(0.21, 0.47, 0.32, 0.98) both;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.25s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-in {
+    animation: none;
+  }
+
+  .animate-pulse {
+    animation: none;
+  }
+}
+
 /* Custom prose table styling */
 .prose table {
   @apply w-full border-collapse my-6;
