@@ -99,8 +99,8 @@ export default function ContactPage() {
             <div>
               <h2 className="mb-4 text-2xl font-medium">Prefer a direct line?</h2>
               <p className="mb-8 text-sm leading-relaxed text-muted-foreground">
-                Email is best for detailed context. GitHub and LinkedIn work too. Based in{' '}
-                {site.location.label}. I usually reply within two business days.
+                Email is best for detailed context. GitHub and LinkedIn work too. I usually reply
+                within two business days.
               </p>
               <ContactLinks />
             </div>
