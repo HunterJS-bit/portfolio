@@ -23,7 +23,7 @@ export function Contact() {
                 and open-source collaborations.
               </p>
               <p className="mb-8 text-sm leading-relaxed text-muted-foreground">
-                Based in {site.location.label}. I usually reply within one business day.
+                I usually reply within one business day.
               </p>
 
               <ul className="mb-10 flex flex-wrap gap-2" aria-label="Open to">

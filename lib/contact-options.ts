@@ -22,7 +22,7 @@ export const WORK_OFFERS = [
   {
     title: 'Engineering roles',
     description:
-      'Senior or staff frontend / full-stack roles. Remote (CET) or hybrid in Serbia. Open to conversations, not actively looking.',
+      'Senior or staff frontend / full-stack roles. Remote (CET) or hybrid. Open to conversations, not actively looking.',
   },
   {
     title: 'Open-source & collaboration',
