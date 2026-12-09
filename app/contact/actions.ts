@@ -2,7 +2,17 @@
 
 import { z } from 'zod';
 import { WORK_TYPES } from '@/lib/contact-options';
+import { EmailNotConfiguredError, sendEmail } from '@/lib/email';
 import { site } from '@/lib/site';
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 
 const contactSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
@@ -67,48 +77,35 @@ export async function submitContactForm(
 
   const { name, email, workType, message } = validatedFields.data;
 
-  const apiKey = process.env.RESEND_API_KEY;
-  const to = process.env.CONTACT_TO_EMAIL || site.email;
-  const from = process.env.CONTACT_FROM_EMAIL || 'contact@markobuilds.dev';
+  const subject = `[${workType}] New enquiry from ${name}`;
 
-  if (!apiKey) {
-    console.error('Contact form: RESEND_API_KEY is not configured.');
-    return {
-      success: false,
-      message: `The contact form is not configured to send email yet. Please email me directly at ${site.email}.`,
-      values: { name, email, workType, message },
-    };
-  }
+  const text = [`Name: ${name}`, `Email: ${email}`, `Type of work: ${workType}`, '', message].join(
+    '\n'
+  );
+
+  const html = [
+    '<h2>New enquiry</h2>',
+    `<p><strong>Name:</strong> ${escapeHtml(name)}<br />`,
+    `<strong>Email:</strong> ${escapeHtml(email)}<br />`,
+    `<strong>Type of work:</strong> ${escapeHtml(workType)}</p>`,
+    `<p style="white-space: pre-wrap">${escapeHtml(message)}</p>`,
+  ].join('');
 
   try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        reply_to: email,
-        subject: `[${workType}] New enquiry from ${name}`,
-        text: [`Name: ${name}`, `Email: ${email}`, `Type of work: ${workType}`, '', message].join(
-          '\n'
-        ),
-      }),
-    });
-
-    if (!response.ok) {
-      const detail = await response.text();
-      console.error('Contact form: Resend rejected the message.', detail);
+    await sendEmail({ subject, text, html, replyTo: email });
+  } catch (error) {
+    if (error instanceof EmailNotConfiguredError) {
+      console.error(
+        'Contact form: CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_EMAIL_API_TOKEN, CONTACT_TO_EMAIL, or CONTACT_FROM_EMAIL is not configured.'
+      );
       return {
         success: false,
-        message: `Something went wrong while sending your message. Please email me directly at ${site.email}.`,
+        message: `The contact form is not configured to send email yet. Please email me directly at ${site.email}.`,
         values: { name, email, workType, message },
       };
     }
-  } catch (error) {
-    console.error('Contact form: failed to reach Resend.', error);
+
+    console.error('Contact form: Cloudflare Email Sending failed.', error);
     return {
       success: false,
       message: `Something went wrong while sending your message. Please email me directly at ${site.email}.`,

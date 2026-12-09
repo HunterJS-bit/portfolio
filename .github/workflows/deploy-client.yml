@@ -23,6 +23,10 @@ jobs:
       PORT: '4004'
       NEXT_PUBLIC_SITE_URL: 'https://markobuilds.dev'
       NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
+      CLOUDFLARE_EMAIL_API_TOKEN: ${{ secrets.CLOUDFLARE_EMAIL_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CONTACT_TO_EMAIL: ${{ secrets.CONTACT_TO_EMAIL }}
+      CONTACT_FROM_EMAIL: ${{ secrets.CONTACT_FROM_EMAIL }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -96,7 +100,7 @@ jobs:
               -H "Content-Type: application/json" \
               -d "{
                 \"applicationId\": \"$DOKPLOY_APP_ID\",
-                \"env\": \"\nNODE_ENV=production\nNEXT_PUBLIC_SITE_URL=${{ env.NEXT_PUBLIC_SITE_URL }}\nNEXT_PUBLIC_GTM_ID=${{ env.NEXT_PUBLIC_GTM_ID }}\"
+                \"env\": \"\nNODE_ENV=production\nNEXT_PUBLIC_SITE_URL=${{ env.NEXT_PUBLIC_SITE_URL }}\nNEXT_PUBLIC_GTM_ID=${{ env.NEXT_PUBLIC_GTM_ID }}\nCLOUDFLARE_EMAIL_API_TOKEN=${{ env.CLOUDFLARE_EMAIL_API_TOKEN }}\nCLOUDFLARE_ACCOUNT_ID=${{ env.CLOUDFLARE_ACCOUNT_ID }}\nCONTACT_TO_EMAIL=${{ env.CONTACT_TO_EMAIL }}\nCONTACT_FROM_EMAIL=${{ env.CONTACT_FROM_EMAIL }}\"
               }"
           else
             echo "Error: DOKPLOY_URL, DOKPLOY_API_KEY, or DOKPLOY_APP_ID not configured"
