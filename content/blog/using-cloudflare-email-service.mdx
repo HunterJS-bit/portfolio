@@ -1,0 +1,712 @@
+---
+title: 'Using Cloudflare Email service to recieve emails from contact forms'
+date: '2026-12-02'
+excerpt: 'Send contact form submissions straight to your inbox for free using Cloudflare Email Sending'
+readTime: '10 min read'
+tags: ['Email', 'Cloudflare', 'Tutorial', 'React']
+---
+
+In this article we will build a contact form that sends each submission directly to your inbox, for free, using Cloudflare Email Sending and a React server action.
+This is free since CloudFlare has a generous free tier
+
+## Prerequisites
+
+- A domain added to Cloudflare (Cloudflare must manage its DNS)
+- An email address to receive submissions (a Gmail address works fine)
+- A Cloudflare account
+- Basic JavaScript/TypeScript and React knowledge
+
+We'll build the form in TypeScript and React. The Cloudflare API calls are plain HTTP, so you can reuse them from any backend or framework.
+
+## Build the form
+
+Let's start with a simple contact form that has name, email, and message fields plus a send button.
+
+```tsx
+'use client';
+
+import { useActionState } from 'react';
+import { submitContactForm, type ContactFormState } from '@/app/actions';
+
+const initialState: ContactFormState = {
+  success: false,
+  message: '',
+  values: { name: '', email: '', message: '' },
+  errors: {},
+};
+
+export function ContactForm({ className = '' }: { className?: string }) {
+  const [state, formAction, isPending] = useActionState(submitContactForm, initialState);
+
+  return (
+    <div className={className}>
+      <h2 className="mb-4 text-2xl font-medium">Send me a message</h2>
+
+      <form action={formAction} className="space-y-5">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label htmlFor="name" className="text-sm font-medium">
+              Name
+            </label>
+            <input
+              id="name"
+              name="name"
+              type="text"
+              required
+              defaultValue={state.values.name}
+              placeholder="Your name"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+            />
+            {state.errors.name?.[0] && (
+              <p className="text-sm text-red-500">{state.errors.name[0]}</p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="email" className="text-sm font-medium">
+              Email
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              defaultValue={state.values.email}
+              placeholder="Your email"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+            />
+            {state.errors.email?.[0] && (
+              <p className="text-sm text-red-500">{state.errors.email[0]}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="message" className="text-sm font-medium">
+            Message
+          </label>
+          <textarea
+            id="message"
+            name="message"
+            rows={5}
+            required
+            defaultValue={state.values.message}
+            placeholder="Your message?"
+            className="w-full rounded-lg border border-gray-300 px-3 py-2"
+          />
+          {state.errors.message?.[0] && (
+            <p className="text-sm text-red-500">{state.errors.message[0]}</p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={isPending}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-black px-6 py-4 font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isPending ? 'Sending…' : 'Send message'}
+        </button>
+
+        {state.message && !state.success && (
+          <p className="text-sm text-red-500" role="alert" aria-live="polite">
+            {state.message}
+          </p>
+        )}
+      </form>
+    </div>
+  );
+}
+```
+
+We will use this form that we just built to send the emails to our inbox.
+The form is a client component, but the email is sent by a server action, so your API token never reaches the browser.
+
+## Use a Gmail alias for submissions
+
+Gmail's plus-addressing lets you tag mail that arrives at the same inbox. If your address is `yourname@gmail.com`, then `yourname+contact@gmail.com` still lands in your inbox, which makes form submissions easy to spot.
+
+Tip: you can optionally create a Gmail filter under **Settings → Filters and Blocked Addresses** to label or archive anything sent to the alias.
+
+## Set up Cloudflare
+
+### 1. Create a Cloudflare account
+
+Sign up and add your domain if you haven't already:
+
+[Sign up for a Cloudflare account](https://dash.cloudflare.com/sign-up)
+
+After verifying your email, follow Cloudflare's onboarding so your domain's DNS is managed by Cloudflare. Email Service requires this.
+
+### 2. Verify a destination address
+
+Cloudflare doesn't give you a hosted inbox. Email Routing forwards incoming mail to an address you already use, and Email Sending sends mail out. On the free plan, Email Sending can only deliver to **verified destination addresses**, so verify your inbox first.
+
+1. In the dashboard go to **Compute → Email Service → Email Routing → Destination Addresses**.
+2. Enter `yourname+contact@gmail.com` and submit.
+3. Open the verification email from Cloudflare and click **Verify email address**.
+4. Refresh the page. The address should now show as **Verified**.
+
+### 3. Onboard your domain for sending
+
+1. Go to **Compute → Email Service → Email Sending**.
+2. Click **Onboard Domain** and select your domain.
+3. Cloudflare adds the required SPF, DKIM, DMARC, and bounce MX records. (This is all done automaticly you do no need to do anyyhing)
+4. Wait for DNS to propagate. This is usually 5–15 minutes.
+
+### 4. Create an API token
+
+1. In **Email Sending**, click **Connect** and open the **REST API** tab.
+2. Click **Create Sending Email Token**, give it a name, and generate it.
+3. Copy the token now; you won't be able to see it again.
+
+You can also create a token under **My Profile → API Tokens** with the **Email Sending: Edit** permission.
+
+Note: on the Workers Free plan, sends to verified destination addresses are free. Sending to arbitrary recipients requires a paid plan.
+
+### 5. Add environment variables
+
+Create or update `.env.local` in your project root:
+
+```bash
+CLOUDFLARE_ACCOUNT_ID=your_account_id
+CLOUDFLARE_EMAIL_API_TOKEN=your_api_token
+CONTACT_TO_EMAIL=yourname+contact@gmail.com
+CONTACT_FROM_EMAIL=contact@yourdomain.com
+```
+
+You can find your account ID in the Cloudflare dashboard URL or on the account overview page. Keep the token server-side (no `NEXT_PUBLIC_` prefix).
+
+## Send the email from a server action
+
+Now add the action that validates the form, escapes the HTML, and calls Cloudflare:
+
+```ts
+'use server';
+
+export type ContactFormState = {
+  success: boolean;
+  message: string;
+  values: { name: string; email: string; message: string };
+  errors: {
+    name?: string[];
+    email?: string[];
+    message?: string[];
+  };
+};
+
+const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export async function submitContactForm(
+  _prevState: ContactFormState,
+  formData: FormData
+): Promise<ContactFormState> {
+  const values = {
+    name: String(formData.get('name') ?? '').trim(),
+    email: String(formData.get('email') ?? '').trim(),
+    message: String(formData.get('message') ?? '').trim(),
+  };
+
+  const errors: ContactFormState['errors'] = {};
+  if (!values.name) {
+    errors.name = ['Please enter your name.'];
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {
+    errors.email = ['Please enter a valid email address.'];
+  }
+  if (values.message.length < 10) {
+    errors.message = ['Please enter a message of at least 10 characters.'];
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      success: false,
+      message: 'Please check the form and try again.',
+      values,
+      errors,
+    };
+  }
+
+  const subject = `New enquiry from ${values.name.replace(/[\r\n]+/g, ' ')}`;
+
+  const text = [`Name: ${values.name}`, `Email: ${values.email}`, '', values.message].join('\n');
+
+  const html = [
+    '<h2>New enquiry</h2>',
+    `<p><strong>Name:</strong> ${escapeHtml(values.name)}<br />`,
+    `<strong>Email:</strong> ${escapeHtml(values.email)}</p>`,
+    `<p style="white-space: pre-wrap">${escapeHtml(values.message)}</p>`,
+  ].join('');
+
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = process.env.CLOUDFLARE_EMAIL_API_TOKEN;
+  const to = process.env.CONTACT_TO_EMAIL;
+  const from = process.env.CONTACT_FROM_EMAIL;
+
+  if (!accountId || !apiToken || !to || !from) {
+    console.error('Contact form: missing Cloudflare Email Sending environment variables.');
+    return {
+      success: false,
+      message: 'Email is not configured yet. Please try again later.',
+      values,
+      errors: {},
+    };
+  }
+
+  try {
+    const response = await fetch(`${CLOUDFLARE_API}/accounts/${accountId}/email/sending/send`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        to,
+        from,
+        subject,
+        text,
+        html,
+        reply_to: values.email,
+      }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const payload = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      errors?: { code: number; message: string }[];
+    } | null;
+
+    if (!response.ok || !payload?.success) {
+      const detail =
+        payload?.errors?.map((error) => `${error.code}: ${error.message}`).join(', ') ||
+        `HTTP ${response.status}`;
+      throw new Error(`Cloudflare Email Sending rejected the message (${detail}).`);
+    }
+  } catch (error) {
+    console.error('Contact form: Cloudflare Email Sending failed.', error);
+    return {
+      success: false,
+      message: 'Something went wrong while sending your message. Please try again.',
+      values,
+      errors: {},
+    };
+  }
+
+  return {
+    success: true,
+    message: `Thanks, ${values.name}! Your message is on its way.`,
+    values: { name: '', email: '', message: '' },
+    errors: {},
+  };
+}
+```
+
+## Complete project structure
+
+Put together, a minimal Next.js App Router project looks like this:
+
+```text
+contact-form/
+├── app/
+│   ├── actions.ts        # server action that calls Cloudflare
+│   ├── globals.css       # Tailwind import
+│   ├── layout.tsx        # root layout
+│   └── page.tsx          # renders the form
+├── components/
+│   └── contact-form.tsx  # client form component
+├── .env.local            # Cloudflare credentials (never commit this)
+├── next.config.ts
+├── package.json
+└── tsconfig.json
+```
+
+Below is the complete contents of every file, ready to copy.
+
+### `app/actions.ts`
+
+```ts
+'use server';
+
+export type ContactFormState = {
+  success: boolean;
+  message: string;
+  values: { name: string; email: string; message: string };
+  errors: {
+    name?: string[];
+    email?: string[];
+    message?: string[];
+  };
+};
+
+const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
+
+function escapeHtml(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export async function submitContactForm(
+  _prevState: ContactFormState,
+  formData: FormData
+): Promise<ContactFormState> {
+  const values = {
+    name: String(formData.get('name') ?? '').trim(),
+    email: String(formData.get('email') ?? '').trim(),
+    message: String(formData.get('message') ?? '').trim(),
+  };
+
+  const errors: ContactFormState['errors'] = {};
+  if (!values.name) {
+    errors.name = ['Please enter your name.'];
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {
+    errors.email = ['Please enter a valid email address.'];
+  }
+  if (values.message.length < 10) {
+    errors.message = ['Please enter a message of at least 10 characters.'];
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      success: false,
+      message: 'Please check the form and try again.',
+      values,
+      errors,
+    };
+  }
+
+  const subject = `New enquiry from ${values.name.replace(/[\r\n]+/g, ' ')}`;
+
+  const text = [`Name: ${values.name}`, `Email: ${values.email}`, '', values.message].join('\n');
+
+  const html = [
+    '<h2>New enquiry</h2>',
+    `<p><strong>Name:</strong> ${escapeHtml(values.name)}<br />`,
+    `<strong>Email:</strong> ${escapeHtml(values.email)}</p>`,
+    `<p style="white-space: pre-wrap">${escapeHtml(values.message)}</p>`,
+  ].join('');
+
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = process.env.CLOUDFLARE_EMAIL_API_TOKEN;
+  const to = process.env.CONTACT_TO_EMAIL;
+  const from = process.env.CONTACT_FROM_EMAIL;
+
+  if (!accountId || !apiToken || !to || !from) {
+    console.error('Contact form: missing Cloudflare Email Sending environment variables.');
+    return {
+      success: false,
+      message: 'Email is not configured yet. Please try again later.',
+      values,
+      errors: {},
+    };
+  }
+
+  try {
+    const response = await fetch(`${CLOUDFLARE_API}/accounts/${accountId}/email/sending/send`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        to,
+        from,
+        subject,
+        text,
+        html,
+        reply_to: values.email,
+      }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const payload = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      errors?: { code: number; message: string }[];
+    } | null;
+
+    if (!response.ok || !payload?.success) {
+      const detail =
+        payload?.errors?.map((error) => `${error.code}: ${error.message}`).join(', ') ||
+        `HTTP ${response.status}`;
+      throw new Error(`Cloudflare Email Sending rejected the message (${detail}).`);
+    }
+  } catch (error) {
+    console.error('Contact form: Cloudflare Email Sending failed.', error);
+    return {
+      success: false,
+      message: 'Something went wrong while sending your message. Please try again.',
+      values,
+      errors: {},
+    };
+  }
+
+  return {
+    success: true,
+    message: `Thanks, ${values.name}! Your message is on its way.`,
+    values: { name: '', email: '', message: '' },
+    errors: {},
+  };
+}
+```
+
+### `app/globals.css`
+
+```css
+@import 'tailwindcss';
+
+body {
+  background: #ffffff;
+  color: #111827;
+}
+```
+
+### `app/layout.tsx`
+
+```tsx
+import type { ReactNode } from 'react';
+
+export const metadata = {
+  title: 'Contact form',
+  description: 'Send me a message',
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
+```
+
+### `app/page.tsx`
+
+```tsx
+import { ContactForm } from '@/components/contact-form';
+
+export default function HomePage() {
+  return (
+    <main className="mx-auto max-w-xl px-6 py-16">
+      <ContactForm />
+    </main>
+  );
+}
+```
+
+### `components/contact-form.tsx`
+
+```tsx
+'use client';
+
+import { useActionState } from 'react';
+import { submitContactForm, type ContactFormState } from '@/app/actions';
+
+const initialState: ContactFormState = {
+  success: false,
+  message: '',
+  values: { name: '', email: '', message: '' },
+  errors: {},
+};
+
+export function ContactForm({ className = '' }: { className?: string }) {
+  const [state, formAction, isPending] = useActionState(submitContactForm, initialState);
+
+  return (
+    <div className={className}>
+      <h2 className="mb-4 text-2xl font-medium">Send me a message</h2>
+
+      <form action={formAction} className="space-y-5">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label htmlFor="name" className="text-sm font-medium">
+              Name
+            </label>
+            <input
+              id="name"
+              name="name"
+              type="text"
+              required
+              autoComplete="name"
+              defaultValue={state.values.name}
+              placeholder="Your name"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+            />
+            {state.errors.name?.[0] && (
+              <p className="text-sm text-red-500">{state.errors.name[0]}</p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="email" className="text-sm font-medium">
+              Email
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              defaultValue={state.values.email}
+              placeholder="Your email"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2"
+            />
+            {state.errors.email?.[0] && (
+              <p className="text-sm text-red-500">{state.errors.email[0]}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="message" className="text-sm font-medium">
+            Message
+          </label>
+          <textarea
+            id="message"
+            name="message"
+            rows={5}
+            required
+            defaultValue={state.values.message}
+            placeholder="Your message?"
+            className="w-full rounded-lg border border-gray-300 px-3 py-2"
+          />
+          {state.errors.message?.[0] && (
+            <p className="text-sm text-red-500">{state.errors.message[0]}</p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={isPending}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-black px-6 py-4 font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isPending ? 'Sending…' : 'Send message'}
+        </button>
+
+        {state.message && !state.success && (
+          <p className="text-sm text-red-500" role="alert" aria-live="polite">
+            {state.message}
+          </p>
+        )}
+      </form>
+    </div>
+  );
+}
+```
+
+### `.env.local`
+
+```bash
+CLOUDFLARE_ACCOUNT_ID=your_account_id
+CLOUDFLARE_EMAIL_API_TOKEN=your_api_token
+CONTACT_TO_EMAIL=yourname+contact@gmail.com
+CONTACT_FROM_EMAIL=contact@yourdomain.com
+```
+
+### `next.config.ts`
+
+```ts
+import type { NextConfig } from 'next';
+
+const nextConfig: NextConfig = {};
+
+export default nextConfig;
+```
+
+### `package.json`
+
+```json
+{
+  "name": "contact-form",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "^16.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}
+```
+
+### `tsconfig.json`
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}
+```
+
+The `@/*` alias in `tsconfig.json` maps to the project root, which is why the imports use `@/components/...` and `@/app/...`.
+
+## Create and run the project
+
+The fastest way to get the structure above is to let `create-next-app` generate it:
+
+```bash
+npx create-next-app@latest contact-form --typescript --tailwind --eslint --app --no-src-dir --import-alias "@/*"
+cd contact-form
+```
+
+Then replace the generated `app/layout.tsx` and `app/page.tsx` with the versions above, and add `app/actions.ts`, `components/contact-form.tsx`, and `.env.local`. The config files in the complete listing are just for reference; `create-next-app` already generates them. The `className` values assume Tailwind CSS is enabled; they are cosmetic and can be removed.
+
+Start the dev server:
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). If you change `.env.local`, restart the dev server so the new values are picked up.
+
+## Lets see if it works :D
+
+Fill in the form and submit it. You should receive an email at `yourname+contact@gmail.com` within a few seconds, and replying to it will go straight to the visitor's address via `reply_to`.
+
+If it fails, check:
+
+- The destination address is **Verified**.
+- The sender domain is **Onboarded** for Email Sending.
+- The API token has **Email Sending: Edit** permission.
+- `CONTACT_FROM_EMAIL` uses your onboarded domain
