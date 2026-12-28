@@ -1,0 +1,297 @@
+---
+title: 'Toggling Log Levels at Runtime with Pino'
+date: '2026-12-27'
+excerpt: 'A practical pattern for changing Pino log levels in a running Node.js service so you can debug production issues without redeploying.'
+readTime: '8 min read'
+tags: ['Pino', 'Node.js', 'Logging', 'Observability', 'Tutorial']
+---
+
+When a production incident happens, the logs you need are often the logs you decided not to emit. Running at `info` keeps volume and cost under control, but it leaves you blind when you need to trace a failing request path. Redeploying with `debug` enabled works, but it is slow, noisy, and risky during an active incident.
+
+A better approach is to treat log level as runtime configuration. The service starts at a safe default, and an operator can temporarily raise or lower verbosity without rebuilding or restarting the process.
+
+This article shows a small, production-minded implementation using Node.js and [Pino](https://github.com/pinojs/pino).
+
+## Why Pino
+
+Pino is a fast JSON logger for Node.js. It keeps the hot path small by serializing log records efficiently and writing structured JSON lines. When you use a transport, Pino moves destination I/O to a worker thread, which reduces pressure on the main event loop.
+
+Install it:
+
+```bash
+npm install pino
+```
+
+## Baseline logger setup
+
+Start with a single logger module that owns the Pino instance. Every other module imports this same instance so a level change applies consistently across the service.
+
+```ts
+// src/logger.ts
+import pino, { stdTimeFunctions } from 'pino';
+
+const DEFAULT_LEVEL = process.env.LOG_LEVEL ?? 'info';
+
+const transport = pino.transport({
+  targets: [
+    {
+      target: 'pino/file',
+      options: { destination: 1 }, // 1 = stdout
+    },
+  ],
+});
+
+export const logger = pino(
+  {
+    level: DEFAULT_LEVEL,
+    base: { service: 'auth-service', env: process.env.NODE_ENV ?? 'development' },
+    messageKey: 'message',
+    errorKey: 'error',
+    timestamp: stdTimeFunctions.isoTime,
+  },
+  transport
+);
+
+export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
+```
+
+A few decisions here are deliberate:
+
+- **`base` fields** attach stable context (`service`, `env`) to every record, which makes filtering in a log aggregator straightforward.
+- **`destination: 1`** writes to stdout. In containerized environments, stdout is the right default; the platform handles collection.
+- **`LOG_LEVEL`** provides a safe startup default, while the runtime control described below handles temporary changes.
+
+## Using the logger
+
+Import the shared logger wherever you need it.
+
+```ts
+// src/auth-service.ts
+import { logger } from './logger';
+
+export async function authenticate(userId: string) {
+  logger.debug({ userId }, 'Authenticating user');
+
+  // ... authentication logic ...
+
+  logger.info({ userId }, 'User authenticated');
+}
+```
+
+```ts
+// src/main.ts
+import { logger } from './logger';
+import { authenticate } from './auth-service';
+
+async function main() {
+  logger.info('Service starting');
+
+  try {
+    await authenticate('user_123');
+  } catch (error) {
+    logger.error({ error }, 'Authentication failed');
+    process.exitCode = 1;
+  }
+}
+
+main();
+```
+
+A typical info record looks like this:
+
+```json
+{
+  "level": 30,
+  "time": "2026-12-27T06:52:00.839Z",
+  "service": "auth-service",
+  "env": "development",
+  "userId": "user_123",
+  "message": "User authenticated"
+}
+```
+
+Note that Pino records the numeric level (`30`) by default. Your log pipeline can map it back to a name if needed.
+
+## Understanding Pino log levels
+
+Pino supports six levels out of the box, each mapped to a numeric severity:
+
+```ts
+logger.trace({ detail: '...' }, 'Trace message'); // 10
+logger.debug({ detail: '...' }, 'Debug message'); // 20
+logger.info({ detail: '...' }, 'Info message'); // 30
+logger.warn({ detail: '...' }, 'Warn message'); // 40
+logger.error({ error }, 'Error message'); // 50
+logger.fatal({ error }, 'Fatal message'); // 60
+```
+
+Pino emits records at the configured level **and above**. With the default `info` level, `trace` and `debug` calls are evaluated for level checks but their messages are not written. That is the behavior we want: debug instrumentation can exist in the codebase and stay dormant until it is needed.
+
+## The operational problem
+
+Imagine the auth service starts failing for a subset of users in production. The `info` logs confirm failures, but they do not show the decision path that led there. You could add more logs and redeploy, but that costs time and may disturb the system you are trying to observe.
+
+The runtime lever is Pino's `level` property. Changing it affects subsequent log calls immediately:
+
+```ts
+logger.level = 'debug'; // enable debug and above
+logger.level = 'info'; // restore the default
+```
+
+The architectural question is not _how_ to set the level, but _who_ is allowed to change it, _how_ the change is audited, and _how_ the system returns to a safe default.
+
+## Design options
+
+There are three common ways to expose this control:
+
+| Option                                 | How it works                                                                        | Trade-offs                                                                        |
+| -------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| **Protected admin endpoint**           | An authenticated HTTP endpoint changes the level on the running process.            | Immediate and easy to debug; affects only the instance that receives the request. |
+| **Configuration store / feature flag** | The service polls a value from AWS AppConfig, Parameter Store, or a similar system. | Centralized and auditable for fleets; changes propagate with polling delay.       |
+| **Process signal**                     | A signal handler (for example, `SIGUSR2`) toggles or steps the level.               | No HTTP surface; awkward in container platforms and harder to audit.              |
+
+For most services, I recommend a **protected admin endpoint** for immediate local control and a **configuration poller** for fleet-wide control. The examples below implement both patterns.
+
+## Option A: Protected admin endpoint
+
+This endpoint validates the requested level, updates the logger, and emits an audit record. It should be protected by authentication and, ideally, not exposed on the public ingress.
+
+```ts
+// src/log-level.ts
+import { logger, type LogLevel } from './logger';
+
+const ALLOWED_LEVELS = new Set<LogLevel>(['trace', 'debug', 'info', 'warn', 'error', 'fatal']);
+
+export function isLogLevel(value: unknown): value is LogLevel {
+  return typeof value === 'string' && ALLOWED_LEVELS.has(value as LogLevel);
+}
+
+export function getLogLevel(): LogLevel {
+  return logger.level as LogLevel;
+}
+
+export function setLogLevel(nextLevel: LogLevel, source: string): LogLevel {
+  const previousLevel = getLogLevel();
+
+  if (previousLevel === nextLevel) {
+    logger.info({ previousLevel, nextLevel, source }, 'Log level unchanged');
+    return previousLevel;
+  }
+
+  logger.level = nextLevel;
+  logger.info({ previousLevel, nextLevel, source }, 'Log level changed');
+  return previousLevel;
+}
+```
+
+```ts
+// src/middleware/require-admin-token.ts
+import type { NextFunction, Request, Response } from 'express';
+
+export function requireAdminToken(req: Request, res: Response, next: NextFunction) {
+  const expected = process.env.ADMIN_TOKEN;
+  const provided = req.header('x-admin-token');
+
+  if (!expected || provided !== expected) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  return next();
+}
+```
+
+```ts
+// src/routes/admin-log-level.ts
+import type { Request, Response } from 'express';
+import { getLogLevel, isLogLevel, setLogLevel } from '../log-level';
+
+export function getLogLevelHandler(_req: Request, res: Response) {
+  res.json({ level: getLogLevel() });
+}
+
+export function setLogLevelHandler(req: Request, res: Response) {
+  const nextLevel = req.body?.level;
+
+  if (!isLogLevel(nextLevel)) {
+    return res.status(400).json({
+      error: 'Invalid log level',
+      allowed: ['trace', 'debug', 'info', 'warn', 'error', 'fatal'],
+    });
+  }
+
+  const previousLevel = setLogLevel(nextLevel, 'admin-endpoint');
+
+  return res.status(200).json({
+    previousLevel,
+    currentLevel: nextLevel,
+  });
+}
+```
+
+```ts
+// src/server.ts
+import express from 'express';
+import { logger } from './logger';
+import { authenticate } from './auth-service';
+import { getLogLevelHandler, setLogLevelHandler } from './routes/admin-log-level';
+import { requireAdminToken } from './middleware/require-admin-token';
+
+export function createServer() {
+  const app = express();
+  app.use(express.json());
+
+  app.get('/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.post('/auth/login', async (req, res) => {
+    try {
+      const result = await authenticate(String(req.body?.userId ?? ''));
+      res.json(result);
+    } catch (error) {
+      logger.error({ error }, 'Login failed');
+      res.status(401).json({ error: 'Authentication failed' });
+    }
+  });
+
+  // Protect this route and keep it off the public ingress in production.
+  app.get('/admin/log-level', requireAdminToken, getLogLevelHandler);
+  app.post('/admin/log-level', requireAdminToken, setLogLevelHandler);
+
+  return app;
+}
+```
+
+Example calls:
+
+```bash
+# Check the current level
+curl -s http://localhost:3000/admin/log-level \
+  -H "x-admin-token: $ADMIN_TOKEN"
+
+# Enable debug logging during an incident
+curl -s -X POST http://localhost:3000/admin/log-level \
+  -H "content-type: application/json" \
+  -H "x-admin-token: $ADMIN_TOKEN" \
+  -d '{"level":"debug"}'
+
+# Restore the default after debugging
+curl -s -X POST http://localhost:3000/admin/log-level \
+  -H "content-type: application/json" \
+  -H "x-admin-token: $ADMIN_TOKEN" \
+  -d '{"level":"info"}'
+```
+
+### A note on query parameters
+
+It is tempting to add middleware that changes the level when a request includes `?logLevel=debug`. I would avoid this in production. Query parameters tend to leak into access logs and browser history, and an unauthenticated request should never be able to change process-wide logging behavior. An explicit, authenticated admin endpoint is easier to reason about and audit.
+
+## Option B: Poll a configuration store
+
+For multi-instance services, an endpoint only changes one process. A configuration store gives you a single source of truth. The service polls the configured value on an interval and applies it locally.
+
+## Closing thoughts
+
+The implementation is small: expose `logger.level` through a controlled interface. The real design work is in the guardrails around it. Decide who can change log verbosity, make the change observable, and make it easy to return to a safe baseline.
+
+That gives you a useful operational lever: when production misbehaves, you can increase signal on demand without turning a debugging session into a deployment exercise.
