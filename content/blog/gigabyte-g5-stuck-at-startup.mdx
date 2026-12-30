@@ -1,0 +1,87 @@
+---
+title: 'Fixing a Gigabyte G5 Series Laptop Stuck at Startup after Windows updated'
+date: '2026-12-30'
+excerpt: 'Fixing a Gigabyte G5 Series Laptop Stuck at Startup after performing Windows 11 update'
+readTime: '3 min read'
+tags: ['Repair', 'Laptop', 'Windows-11', 'Gigabyte']
+---
+
+# Fixing a Gigabyte G5/G6 series Stuck on "Preparing Automatic Repair" After a Windows 11 Update
+
+I ran a Windows 11 update on my **Gigabyte G5 GE** last night, and this morning it refused to boot. Instead of loading Windows, it got stuck on the Gigabyte logo with the message: _"Preparing for automatic repair."_
+
+Searching online turned up a known issue affecting the Gigabyte G5 and G6 series after certain Windows updates. A [Reddit thread documenting](https://www.reddit.com/user/Geralt_Endur/comments/1ldgzen/important_notice_regarding_boot_failure_on/?share_id=kSbcrcNs1ILrNGLizlg93&utm_content=2&utm_medium=android_app&utm_name=androidcss&utm_source=share&utm_term=1) the boot failure pointed me to the fix: **reflashing the BIOS from an EFI shell**.
+
+Here is the step-by-step process that got my laptop back up and running without losing any data.
+
+---
+
+## What You’ll Need
+
+- **A USB flash drive** (it will be formatted, so back up anything important first)
+- **A second computer** to download the files and prepare the drive
+- **The Gigabyte BIOS flash tool** and the **latest BIOS file** for your exact laptop model
+
+> **Important:** Keep your laptop plugged into the AC charger throughout the entire process so it doesn't lose power during the BIOS flash.
+
+---
+
+## Step 1: Download the Files
+
+1. Download the **Gigabyte BIOS flash tool**. [Flash Tool](https://download.gigabyte.com/FileList/BIOS/BIOS_flash_tool.zip)
+2. Download Latest version of BIOS, Open the **Gigabyte G5 (Intel 12th Gen)** official support page. [BIOS](https://www.gigabyte.com/Laptop/G5--Intel-12th-Gen/support)
+3. Select your exact model—in my case, the **G5 GE**.
+4. Open the **BIOS** tab and download the latest version.
+
+---
+
+## Step 2: Prepare the USB Drive
+
+1. Format the USB drive as **FAT32**.
+2. Extract the BIOS flash tool ZIP file and copy its `EFI` folder directly to the root of the USB drive.
+3. Extract the BIOS archive onto the root of the USB drive as well. Once extracted, you should see files such as `FlashMe.nsh` and `Checksum.exe`.
+
+---
+
+## Step 3: Disable Secure Boot
+
+1. Insert the prepared USB drive into your Gigabyte laptop.
+2. Power it on and press **`F2`** repeatedly when the POST logo appears to enter the BIOS setup.
+3. Navigate to **Administer Secure Boot**.
+4. Set **Enforce Secure Boot** to **Disabled**.
+5. Press **`F10`** to save your changes and exit.
+
+---
+
+## Step 4: Boot from the USB Drive
+
+1. As the laptop restarts, press **`F12`** repeatedly when the Gigabyte logo appears to open the boot menu.
+2. Select your **USB drive** (not _Windows Boot Manager_) and press **Enter**.
+
+You will land in a black **EFI Shell** screen.
+
+---
+
+## Step 5: Flash the BIOS
+
+In the EFI shell, run the following commands one at a time:
+
+```text
+fs0:
+```
+
+```text
+FlashMe.nsh
+```
+
+- **`fs0:`** selects your USB drive. _(If `fs0:` isn't the right drive on your machine, type `map` and press Enter to find the correct `fsX:` entry for your USB stick.)_
+- **Do not interrupt the process.** The script will run a few checks, restart the laptop once, and then flash the BIOS. When it finishes, the laptop will power off by itself.
+
+---
+
+## Step 6: Remove the USB and Boot Windows
+
+1. Unplug the USB drive.
+2. Press the power button.
+
+If everything went well, you’ll see the Windows logo again and boot straight into your desktop. Because this is a soft-brick recovery, no hardware programmer or laptop disassembly is required—and all of your personal files stay untouched.
